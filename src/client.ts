@@ -1,4 +1,8 @@
-import { SmartFetchHttpError } from './errors';
+import {
+  SmartFetchError,
+  SmartFetchHttpError,
+  SmartFetchTimeoutError,
+} from './errors';
 import type {
   HttpMethod,
   SmartFetchClientOptions,
@@ -156,23 +160,122 @@ export class SmartFetchClient {
     timeoutMs: number,
     retryDelayMs: number,
   ): Promise<T> {
-    void retries;
-    void timeoutMs;
-    void retryDelayMs;
+    let lastError: unknown;
 
-    const requestInit = this.buildRequestInit(method, options);
-    const response = await fetch(this.resolveUrl(url), requestInit);
-    const payload = await this.parsePayload(response);
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      try {
+        return await this.fetchOnce<T>(url, method, options, timeoutMs);
+      } catch (error) {
+        lastError = error;
 
-    if (!response.ok) {
-      throw new SmartFetchHttpError(
-        `Request failed with status ${response.status}`,
-        response.status,
-        payload,
-      );
+        if (!this.shouldRetry(error, attempt, retries)) {
+          throw error;
+        }
+
+        await this.delay(retryDelayMs);
+      }
     }
 
-    return payload as T;
+    throw lastError;
+  }
+
+  /**
+   * Ejecuta una solicitud individual respetando el timeout configurado.
+   *
+   * @param url - URL relativa o absoluta del recurso.
+   * @param method - Método HTTP utilizado.
+   * @param options - Opciones específicas de la solicitud.
+   * @param timeoutMs - Tiempo máximo de espera configurado.
+   * @returns El contenido procesado de la respuesta.
+   */
+  private async fetchOnce<T>(
+    url: string,
+    method: HttpMethod,
+    options: SmartFetchRequestOptions,
+    timeoutMs: number,
+  ): Promise<T> {
+    const controller = new AbortController();
+    const requestInit = this.buildRequestInit(method, options);
+    const timeoutId = setTimeout(() => {
+      controller.abort();
+    }, timeoutMs);
+
+    try {
+      const response = await fetch(this.resolveUrl(url), {
+        ...requestInit,
+        signal: controller.signal,
+      });
+      const payload = await this.parsePayload(response);
+
+      if (!response.ok) {
+        throw new SmartFetchHttpError(
+          `Request failed with status ${response.status}`,
+          response.status,
+          payload,
+        );
+      }
+
+      return payload as T;
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new SmartFetchTimeoutError('Request timed out', error);
+      }
+
+      if (error instanceof SyntaxError) {
+        throw error;
+      }
+
+      if (error instanceof SmartFetchError) {
+        throw error;
+      }
+
+      throw new SmartFetchError('Request failed', error);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  /**
+   * Determina si un error debe reintentarse.
+   *
+   * @param error - Error producido por la solicitud.
+   * @param attempt - Intento actual, comenzando en cero.
+   * @param retries - Número máximo de reintentos configurados.
+   * @returns `true` cuando el error es reintentable.
+   */
+  private shouldRetry(
+    error: unknown,
+    attempt: number,
+    retries: number,
+  ): boolean {
+    if (attempt >= retries) {
+      return false;
+    }
+
+    if (error instanceof SmartFetchTimeoutError) {
+      return true;
+    }
+
+    if (error instanceof SmartFetchHttpError) {
+      return error.status >= 500;
+    }
+
+    if (error instanceof SmartFetchError) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Espera el intervalo configurado antes del siguiente intento.
+   *
+   * @param retryDelayMs - Tiempo de espera entre reintentos.
+   */
+  private delay(retryDelayMs: number): Promise<void> {
+    return new Promise((resolve) => {
+      setTimeout(resolve, retryDelayMs);
+    });
   }
 
   /**
