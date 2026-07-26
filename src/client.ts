@@ -9,19 +9,23 @@ import type {
  * Cliente HTTP construido sobre la API nativa Fetch.
  */
 export class SmartFetchClient {
+  private readonly timeoutMs: number;
+  private readonly retries: number;
+  private readonly retryDelayMs: number;
   private readonly baseUrl?: string;
   private readonly defaultHeaders: Headers;
-
-  /**
+    /**
    * Crea una instancia del cliente SmartFetch.
    *
    * @param options - Configuración general del cliente.
    */
   constructor(options: SmartFetchClientOptions = {}) {
+    this.timeoutMs = options.timeoutMs ?? 5000;
+    this.retries = options.retries ?? 0;
+    this.retryDelayMs = options.retryDelayMs ?? 250;
     this.baseUrl = options.baseUrl;
     this.defaultHeaders = new Headers(options.headers ?? {});
   }
-
   /**
    * Ejecuta una solicitud HTTP mediante Fetch API.
    *
@@ -29,11 +33,133 @@ export class SmartFetchClient {
    * @param options - Opciones específicas de la solicitud.
    * @returns El contenido procesado de la respuesta.
    */
-  public async request<T = unknown>(
+  public request<T = unknown>(
     url: string,
     options: SmartFetchRequestOptions = {},
   ): Promise<T> {
     const method = options.method ?? 'GET';
+    const retries = options.retries ?? this.retries;
+    const timeoutMs = options.timeoutMs ?? this.timeoutMs;
+    const retryDelayMs = options.retryDelayMs ?? this.retryDelayMs;
+
+    return this.executeWithRetry<T>(
+      url,
+      method,
+      options,
+      retries,
+      timeoutMs,
+      retryDelayMs,
+    );
+  }
+    /**
+   * Realiza una solicitud HTTP GET.
+   *
+   * @param url - URL relativa o absoluta del recurso.
+   * @param options - Opciones adicionales de la solicitud.
+   * @returns El contenido procesado de la respuesta.
+   */
+  public get<T = unknown>(
+    url: string,
+    options: Omit<SmartFetchRequestOptions, 'body' | 'method'> = {},
+  ): Promise<T> {
+    return this.request<T>(url, {
+      ...options,
+      method: 'GET',
+    });
+  }
+
+  /**
+   * Realiza una solicitud HTTP POST.
+   *
+   * @param url - URL relativa o absoluta del recurso.
+   * @param options - Opciones de la solicitud, incluyendo el cuerpo.
+   * @returns El contenido procesado de la respuesta.
+   */
+  public post<T = unknown>(
+    url: string,
+    options: SmartFetchRequestOptions = {},
+  ): Promise<T> {
+    return this.request<T>(url, {
+      ...options,
+      method: 'POST',
+    });
+  }
+  /**
+   * Realiza una solicitud HTTP PUT.
+   *
+   * @param url - URL relativa o absoluta del recurso.
+   * @param options - Opciones de la solicitud, incluyendo el cuerpo.
+   * @returns El contenido procesado de la respuesta.
+   */
+  public put<T = unknown>(
+    url: string,
+    options: SmartFetchRequestOptions = {},
+  ): Promise<T> {
+    return this.request<T>(url, {
+      ...options,
+      method: 'PUT',
+    });
+  }
+
+  /**
+   * Realiza una solicitud HTTP PATCH.
+   *
+   * @param url - URL relativa o absoluta del recurso.
+   * @param options - Opciones de la solicitud, incluyendo el cuerpo.
+   * @returns El contenido procesado de la respuesta.
+   */
+  public patch<T = unknown>(
+    url: string,
+    options: SmartFetchRequestOptions = {},
+  ): Promise<T> {
+    return this.request<T>(url, {
+      ...options,
+      method: 'PATCH',
+    });
+  }
+
+  /**
+   * Realiza una solicitud HTTP DELETE.
+   *
+   * @param url - URL relativa o absoluta del recurso.
+   * @param options - Opciones adicionales de la solicitud.
+   * @returns El contenido procesado de la respuesta.
+   */
+  public delete<T = unknown>(
+    url: string,
+    options: Omit<SmartFetchRequestOptions, 'body' | 'method'> = {},
+  ): Promise<T> {
+    return this.request<T>(url, {
+      ...options,
+      method: 'DELETE',
+    });
+  }
+    /**
+   * Ejecuta una solicitud utilizando la configuración de reintentos.
+   *
+   * En esta primera versión solamente se realiza un intento. La lógica
+   * completa de reintentos y timeout será incorporada posteriormente.
+   *
+   * @param url - URL relativa o absoluta del recurso.
+   * @param method - Método HTTP utilizado.
+   * @param options - Opciones específicas de la solicitud.
+   * @param retries - Número máximo de reintentos configurados.
+   * @param timeoutMs - Tiempo máximo de espera configurado.
+   * @param retryDelayMs - Espera configurada entre intentos.
+   * @returns El contenido procesado de la respuesta.
+   */
+  private async executeWithRetry<T>(
+    url: string,
+    method: HttpMethod,
+    options: SmartFetchRequestOptions,
+    retries: number,
+    timeoutMs: number,
+    retryDelayMs: number,
+  ): Promise<T> {
+    void retries;
+    void timeoutMs;
+    void retryDelayMs;
+
     const requestInit = this.buildRequestInit(method, options);
     const response = await fetch(this.resolveUrl(url), requestInit);
     const payload = await this.parsePayload(response);
