@@ -1,30 +1,33 @@
-﻿# 🚀 SmartFetch
+﻿# SmartFetch
 
-Una librería HTTP cliente ligera, moderna y resiliente construida sobre la **Fetch API** nativa para Node.js y navegadores. Diseñada con TypeScript, ofrece reintentos automáticos, tiempos de espera (*timeouts*), resolución inteligente de URLs y un manejo de errores fuertemente tipado.
+SmartFetch es una librería HTTP ligera desarrollada en TypeScript sobre la **Fetch API** nativa. Proporciona una interfaz sencilla para realizar solicitudes HTTP con soporte integrado para reintentos, tiempos de espera y manejo de errores tipado.
 
----
+## Características
 
-## ✨ Características Principales
+* Métodos `GET`, `POST`, `PUT`, `PATCH` y `DELETE`.
+* Reintentos automáticos ante errores de red y respuestas `5xx`.
+* Cancelación de solicitudes mediante `AbortController`.
+* Configuración de URL base y encabezados predeterminados.
+* Procesamiento automático de respuestas JSON, texto y `204 No Content`.
+* Errores personalizados para respuestas HTTP y tiempos de espera.
+* Sin dependencias externas en tiempo de ejecución.
 
-* 🔄 **Reintentos Automáticos:** Configura reintentos para fallos de red o errores de servidor (`5xx`).
-* ⏱️ **Soporte de Timeout:** Cancela peticiones colgadas mediante `AbortController` automáticamente.
-* 🌐 **Base URL Integrada:** Prefija rutas relativas manteniendo soporte para URLs absolutas externas.
-* 🧠 **Parseo Inteligente:** Maneja automáticamente JSON, texto plano y respuestas sin contenido (`204 No Content`).
-* 🚨 **Errores Tipados:** Clases de error específicas (`SmartFetchHttpError`, `SmartFetchTimeoutError`) para captura fina.
-* 📦 **Cero Dependencias Externas:** Basado exclusivamente en APIs nativas de JavaScript/TypeScript.
-
----
-
-## 📦 Instalación y Compilación
-
-Instala las dependencias del proyecto:
+## Instalación
 
 ```bash
 npm install
+```
 
+## Compilación
 
-🧪 Pruebas
-Para ejecutar la suite de pruebas unitarias e integración:
+```bash
+npm run build
+```
 
-Bash
+## Pruebas
+
+```bash
 npm test
+```
+
+Las pruebas cubren las operaciones HTTP principales, reintentos, errores de red, tiempos de espera, encabezados y distintos tipos de respuesta.
