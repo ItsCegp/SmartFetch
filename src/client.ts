@@ -10,7 +10,9 @@ import type {
 } from './types';
 
 /**
- * Cliente HTTP construido sobre la API nativa Fetch.
+ * Cliente HTTP extensible y resiliente construido sobre la Fetch API nativa.
+ * Soporta configuración de tiempos de espera (timeout), reintentos automáticos
+ * y parseo inteligente de respuestas.
  */
 export class SmartFetchClient {
   private readonly timeoutMs: number;
@@ -18,10 +20,11 @@ export class SmartFetchClient {
   private readonly retryDelayMs: number;
   private readonly baseUrl?: string;
   private readonly defaultHeaders: Headers;
-    /**
-   * Crea una instancia del cliente SmartFetch.
+
+  /**
+   * Crea una nueva instancia del cliente SmartFetch.
    *
-   * @param options - Configuración general del cliente.
+   * @param options - Opciones de configuración global del cliente.
    */
   constructor(options: SmartFetchClientOptions = {}) {
     this.timeoutMs = options.timeoutMs ?? 5000;
@@ -30,12 +33,17 @@ export class SmartFetchClient {
     this.baseUrl = options.baseUrl;
     this.defaultHeaders = new Headers(options.headers ?? {});
   }
+
   /**
-   * Ejecuta una solicitud HTTP mediante Fetch API.
+   * Ejecuta una solicitud HTTP genérica con soporte para reintentos y timeout.
    *
+   * @template T - Tipo de dato esperado en el cuerpo de la respuesta.
    * @param url - URL relativa o absoluta del recurso.
-   * @param options - Opciones específicas de la solicitud.
-   * @returns El contenido procesado de la respuesta.
+   * @param options - Opciones de configuración para esta solicitud específica.
+   * @returns Promesa que se resuelve con la respuesta parseada.
+   * @throws {SmartFetchHttpError} Si la respuesta HTTP devuelve un estado no exitoso (4xx/5xx).
+   * @throws {SmartFetchTimeoutError} Si la solicitud supera el tiempo máximo de espera.
+   * @throws {SmartFetchError} Si ocurre un error de red o de ejecución interno.
    */
   public request<T = unknown>(
     url: string,
@@ -55,12 +63,16 @@ export class SmartFetchClient {
       retryDelayMs,
     );
   }
-    /**
+
+  /**
    * Realiza una solicitud HTTP GET.
    *
+   * @template T - Tipo de dato esperado en la respuesta.
    * @param url - URL relativa o absoluta del recurso.
-   * @param options - Opciones adicionales de la solicitud.
-   * @returns El contenido procesado de la respuesta.
+   * @param options - Opciones de la solicitud (excluye `body` y `method`).
+   * @returns Promesa que se resuelve con la respuesta parseada.
+   * @throws {SmartFetchHttpError} Si la respuesta HTTP no es exitosa.
+   * @throws {SmartFetchTimeoutError} Si excede el tiempo límite de espera.
    */
   public get<T = unknown>(
     url: string,
@@ -75,9 +87,12 @@ export class SmartFetchClient {
   /**
    * Realiza una solicitud HTTP POST.
    *
+   * @template T - Tipo de dato esperado en la respuesta.
    * @param url - URL relativa o absoluta del recurso.
-   * @param options - Opciones de la solicitud, incluyendo el cuerpo.
-   * @returns El contenido procesado de la respuesta.
+   * @param options - Opciones de la solicitud, incluyendo opcionalmente el cuerpo (`body`).
+   * @returns Promesa que se resuelve con la respuesta parseada.
+   * @throws {SmartFetchHttpError} Si la respuesta HTTP no es exitosa.
+   * @throws {SmartFetchTimeoutError} Si excede el tiempo límite de espera.
    */
   public post<T = unknown>(
     url: string,
@@ -88,12 +103,16 @@ export class SmartFetchClient {
       method: 'POST',
     });
   }
+
   /**
    * Realiza una solicitud HTTP PUT.
    *
+   * @template T - Tipo de dato esperado en la respuesta.
    * @param url - URL relativa o absoluta del recurso.
-   * @param options - Opciones de la solicitud, incluyendo el cuerpo.
-   * @returns El contenido procesado de la respuesta.
+   * @param options - Opciones de la solicitud, incluyendo el cuerpo (`body`).
+   * @returns Promesa que se resuelve con la respuesta parseada.
+   * @throws {SmartFetchHttpError} Si la respuesta HTTP no es exitosa.
+   * @throws {SmartFetchTimeoutError} Si excede el tiempo límite de espera.
    */
   public put<T = unknown>(
     url: string,
@@ -108,9 +127,12 @@ export class SmartFetchClient {
   /**
    * Realiza una solicitud HTTP PATCH.
    *
+   * @template T - Tipo de dato esperado en la respuesta.
    * @param url - URL relativa o absoluta del recurso.
-   * @param options - Opciones de la solicitud, incluyendo el cuerpo.
-   * @returns El contenido procesado de la respuesta.
+   * @param options - Opciones de la solicitud, incluyendo el cuerpo (`body`).
+   * @returns Promesa que se resuelve con la respuesta parseada.
+   * @throws {SmartFetchHttpError} Si la respuesta HTTP no es exitosa.
+   * @throws {SmartFetchTimeoutError} Si excede el tiempo límite de espera.
    */
   public patch<T = unknown>(
     url: string,
@@ -125,9 +147,12 @@ export class SmartFetchClient {
   /**
    * Realiza una solicitud HTTP DELETE.
    *
+   * @template T - Tipo de dato esperado en la respuesta.
    * @param url - URL relativa o absoluta del recurso.
-   * @param options - Opciones adicionales de la solicitud.
-   * @returns El contenido procesado de la respuesta.
+   * @param options - Opciones de la solicitud (excluye `body` y `method`).
+   * @returns Promesa que se resuelve con la respuesta parseada.
+   * @throws {SmartFetchHttpError} Si la respuesta HTTP no es exitosa.
+   * @throws {SmartFetchTimeoutError} Si excede el tiempo límite de espera.
    */
   public delete<T = unknown>(
     url: string,
@@ -138,19 +163,20 @@ export class SmartFetchClient {
       method: 'DELETE',
     });
   }
-    /**
-   * Ejecuta una solicitud utilizando la configuración de reintentos.
+
+  /**
+   * Maneja el bucle de ejecución de peticiones con reintentos exponenciales/pausados
+   * en caso de fallos elegibles (red, timeouts, errores de servidor 5xx).
    *
-   * En esta primera versión solamente se realiza un intento. La lógica
-   * completa de reintentos y timeout será incorporada posteriormente.
-   *
-   * @param url - URL relativa o absoluta del recurso.
-   * @param method - Método HTTP utilizado.
-   * @param options - Opciones específicas de la solicitud.
-   * @param retries - Número máximo de reintentos configurados.
-   * @param timeoutMs - Tiempo máximo de espera configurado.
-   * @param retryDelayMs - Espera configurada entre intentos.
-   * @returns El contenido procesado de la respuesta.
+   * @template T - Tipo de dato esperado en la respuesta.
+   * @param url - URL del recurso.
+   * @param method - Método HTTP.
+   * @param options - Opciones de la petición.
+   * @param retries - Límite máximo de reintentos permitidos.
+   * @param timeoutMs - Límite de tiempo por intento en milisegundos.
+   * @param retryDelayMs - Tiempo de espera entre reintentos en milisegundos.
+   * @returns El contenido procesado de la respuesta exitosa.
+   * @throws {unknown} Devuelve el último error capturado al agotar todos los intentos.
    */
   private async executeWithRetry<T>(
     url: string,
@@ -180,13 +206,18 @@ export class SmartFetchClient {
   }
 
   /**
-   * Ejecuta una solicitud individual respetando el timeout configurado.
+   * Ejecuta un intento individual de petición HTTP vinculando un `AbortController`
+   * para controlar el tiempo límite de espera (timeout).
    *
-   * @param url - URL relativa o absoluta del recurso.
-   * @param method - Método HTTP utilizado.
-   * @param options - Opciones específicas de la solicitud.
-   * @param timeoutMs - Tiempo máximo de espera configurado.
-   * @returns El contenido procesado de la respuesta.
+   * @template T - Tipo de dato esperado en la respuesta.
+   * @param url - URL del recurso.
+   * @param method - Método HTTP.
+   * @param options - Opciones de la petición.
+   * @param timeoutMs - Tiempo máximo de espera en milisegundos.
+   * @returns Promesa con los datos parseados de la respuesta.
+   * @throws {SmartFetchTimeoutError} Si la petición excede el tiempo configurado.
+   * @throws {SmartFetchHttpError} Si la API responde con un código distinto a 2xx.
+   * @throws {SmartFetchError} Si ocurre una falla de red de bajo nivel.
    */
   private async fetchOnce<T>(
     url: string,
@@ -236,12 +267,13 @@ export class SmartFetchClient {
   }
 
   /**
-   * Determina si un error debe reintentarse.
+   * Evalúa si un fallo capturado cumple con las condiciones para ser reintentado
+   * (errores de timeout, errores de red o códigos HTTP 5xx).
    *
-   * @param error - Error producido por la solicitud.
-   * @param attempt - Intento actual, comenzando en cero.
-   * @param retries - Número máximo de reintentos configurados.
-   * @returns `true` cuando el error es reintentable.
+   * @param error - Excepción o error capturado.
+   * @param attempt - Número del intento actual (iniciando en 0).
+   * @param retries - Cantidad máxima de reintentos permitidos.
+   * @returns `true` si el fallo es reintentable; de lo contrario `false`.
    */
   private shouldRetry(
     error: unknown,
@@ -268,9 +300,10 @@ export class SmartFetchClient {
   }
 
   /**
-   * Espera el intervalo configurado antes del siguiente intento.
+   * Pausa la ejecución asíncrona durante un período determinado.
    *
-   * @param retryDelayMs - Tiempo de espera entre reintentos.
+   * @param retryDelayMs - Tiempo a esperar en milisegundos.
+   * @returns Promesa que se resuelve tras transcurrir el tiempo indicado.
    */
   private delay(retryDelayMs: number): Promise<void> {
     return new Promise((resolve) => {
@@ -279,11 +312,12 @@ export class SmartFetchClient {
   }
 
   /**
-   * Construye la configuración final utilizada por Fetch API.
+   * Construye el objeto `RequestInit` requerido por la Fetch API nativa,
+   * combinando cabeceras por defecto y autodetectando tipos de contenido JSON o texto.
    *
-   * @param method - Método HTTP de la solicitud.
-   * @param options - Opciones proporcionadas por el consumidor.
-   * @returns Configuración compatible con Fetch API.
+   * @param method - Método HTTP utilizado.
+   * @param options - Opciones enviadas en la llamada.
+   * @returns Objeto preparado para pasarse a la función `fetch` global.
    */
   private buildRequestInit(
     method: HttpMethod,
@@ -346,10 +380,11 @@ export class SmartFetchClient {
   }
 
   /**
-   * Convierte objetos y arreglos en contenido JSON.
+   * Normaliza el cuerpo de la petición. Si se recibe un objeto o arreglo plano,
+   * lo serializa a formato JSON.
    *
-   * @param body - Cuerpo original de la solicitud.
-   * @returns Cuerpo compatible con Fetch API.
+   * @param body - Datos suministrados como cuerpo de la petición.
+   * @returns Datos formateados como `BodyInit` o `undefined`.
    */
   private normalizeBody(
     body: SmartFetchRequestOptions['body'],
@@ -373,10 +408,10 @@ export class SmartFetchClient {
   }
 
   /**
-   * Procesa el contenido recibido según su tipo.
+   * Extrae y convierte el cuerpo de la respuesta HTTP según el encabezado `Content-Type`.
    *
-   * @param response - Respuesta obtenida mediante Fetch API.
-   * @returns Contenido JSON, texto o valor nulo.
+   * @param response - Objeto `Response` entregado por la Fetch API.
+   * @returns Promesa con el contenido parseado a JSON, texto plano o `null` si está vacío.
    */
   private async parsePayload(response: Response): Promise<unknown> {
     const contentType = response.headers.get('content-type') ?? '';
@@ -394,10 +429,11 @@ export class SmartFetchClient {
   }
 
   /**
-   * Combina una ruta relativa con la URL base configurada.
+   * Resuelve la URL final resolviendo rutas relativas contra la `baseUrl` configurada,
+   * o manteniendo la URL si es absoluta (comienza con http:// o https://).
    *
-   * @param url - URL relativa o absoluta.
-   * @returns URL final de la solicitud.
+   * @param url - Ruta relativa o URL absoluta.
+   * @returns URL completa y formateada.
    */
   private resolveUrl(url: string): string {
     if (/^https?:\/\//i.test(url)) {

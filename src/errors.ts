@@ -1,31 +1,39 @@
 /**
- * Error base generado por el cliente SmartFetch.
+ * Error base del cual heredan todas las excepciones personalizadas del cliente SmartFetch.
+ * Permite capturar cualquier error producido por la librería mediante `instanceof SmartFetchError`.
  */
 export class SmartFetchError extends Error {
   /**
-   * Crea un error base para el cliente SmartFetch.
+   * Causa subyacente del error (por ejemplo, el error nativo de Fetch o un fallo de red).
+   */
+  public readonly cause?: unknown;
+
+  /**
+   * Crea una nueva instancia de `SmartFetchError`.
    *
-   * @param message - Mensaje de error legible para humanos.
-   * @param cause - Causa subyacente del error.
+   * @param message - Mensaje descriptivo del error.
+   * @param cause - Causa original u objeto de error subyacente.
    */
   constructor(
     message: string,
-    public readonly cause?: unknown,
+    cause?: unknown,
   ) {
     super(message);
     this.name = 'SmartFetchError';
+    this.cause = cause;
   }
 }
 
 /**
- * Error generado cuando una solicitud supera el tiempo máximo de espera.
+ * Excepción lanzada cuando una solicitud excede el tiempo máximo de espera (`timeoutMs`)
+ * configurado a nivel de cliente o de petición individual.
  */
 export class SmartFetchTimeoutError extends SmartFetchError {
   /**
-   * Crea un error para solicitudes que superan el tiempo de espera.
+   * Crea una nueva instancia de `SmartFetchTimeoutError`.
    *
-   * @param message - Mensaje descriptivo del timeout.
-   * @param cause - Error original que provocó el timeout.
+   * @param message - Mensaje explicativo del timeout (por defecto: `'Request timed out'`).
+   * @param cause - Excepción o señal de aborto que desencadenó el tiempo de espera.
    */
   constructor(message = 'Request timed out', cause?: unknown) {
     super(message, cause);
@@ -34,22 +42,28 @@ export class SmartFetchTimeoutError extends SmartFetchError {
 }
 
 /**
- * Error generado cuando el servidor devuelve una respuesta HTTP no exitosa.
+ * Excepción lanzada cuando la API remota responde con un estado HTTP no exitoso (fuera del rango 2xx).
  */
 export class SmartFetchHttpError extends SmartFetchError {
   /**
-   * Crea un error para respuestas HTTP no exitosas.
+   * Código de estado HTTP devuelto por el servidor (ej. 400, 404, 500).
+   */
+  public readonly status: number;
+
+  /**
+   * Crea una nueva instancia de `SmartFetchHttpError`.
    *
-   * @param message - Mensaje descriptivo del error.
-   * @param status - Código HTTP devuelto por el servidor.
-   * @param cause - Carga útil o error subyacente que causó la falla.
+   * @param message - Mensaje descriptivo del fallo de la solicitud.
+   * @param status - Código de estado HTTP (ej. 404, 500).
+   * @param cause - Contenido o cuerpo (*payload*) parseado de la respuesta de error, si existe.
    */
   constructor(
     message: string,
-    public readonly status: number,
+    status: number,
     cause?: unknown,
   ) {
     super(message, cause);
     this.name = 'SmartFetchHttpError';
+    this.status = status;
   }
 }
